@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Soccer FPS - Chute Dinâmico</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #000; font-family: sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        #overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; z-index: 1000;
+        }
+        button { padding: 15px 40px; font-size: 1.5em; cursor: pointer; background: #27ae60; color: white; border: none; border-radius: 8px; font-weight: bold; }
+        #power-container {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            width: 200px; height: 12px; background: rgba(255,255,255,0.2); border: 2px solid #fff; display: none; border-radius: 5px;
+        }
+        #power-bar { width: 0%; height: 100%; background: #f1c40f; }
+        #goal-msg { 
+            position: absolute; top: 20%; width: 100%; text-align: center; 
+            color: #f1c40f; font-size: 4em; font-weight: bold; display: none; 
+            text-shadow: 4px 4px #000; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <h1>SOCIETY ARENA</h1>
+        <button id="startButton">JOGAR</button>
+        <p>A chuteira só aparece na hora do impacto!</p>
+    </div>
+
+    <div id="goal-msg">GOOOOOL!</div>
+    <div id="power-container"><div id="power-bar"></div></div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 1.6, 15);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+        sun.position.set(20, 50, 20);
+        sun.castShadow = true;
+        scene.add(sun);
+
+        // --- ARENA ---
+        const arenaW = 80, arenaH = 50;
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(arenaW, arenaH), new THREE.MeshStandardMaterial({ color: 0x2d5a27 }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.1 });
+        const createWall = (w, h, d, x, y, z) => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+            m.position.set(x, y, z);
+            scene.add(m);
+        };
+        createWall(arenaW, 6, 0.5, 0, 3, -arenaH/2);
+        createWall(arenaW, 6, 0.5, 0, 3, arenaH/2);
+        createWall(0.5, 6, arenaH, -arenaW/2, 3, 0);
+        createWall(0.5, 6, arenaH, arenaW/2, 3, 0);
+
+        // --- GOLS ---
+        const gW = 10, gH = 4, gD = 3;
+        const goals = [];
+        function spawnGoal(sideX, isFlipped) {
+            const group = new THREE.Group();
+            const postMat = new THREE.MeshStandardMaterial({color:0xffffff});
+            const pL = new THREE.Mesh(new THREE.BoxGeometry(0.2, gH, 0.2), postMat); pL.position.set(0, gH/2, -gW/2);
+            const pR = new THREE.Mesh(new THREE.BoxGeometry(0.2, gH, 0.2), postMat); pR.position.set(0, gH/2, gW/2);
+            const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, gW), postMat); t1.position.set(0, gH, 0);
+            const netGeo = new THREE.PlaneGeometry(gW, gH, 10, 8);
+            const netMat = new THREE.MeshPhongMaterial({ color: 0xffffff, wireframe: true, side: THREE.DoubleSide, transparent: true, opacity: 0.2 });
+            const net = new THREE.Mesh(netGeo, netMat);
+            net.rotation.y = Math.PI/2;
+            net.position.set(isFlipped ? -gD : gD, gH/2, 0);
+            group.add(pL, pR, t1, net);
+            group.position.set(sideX, 0, 0);
+            scene.add(group);
+            return { net, netPosAttr: netGeo.attributes.position, netOrig: Array.from({length: netGeo.attributes.position.count}, (_, i) => new THREE.Vector3().fromBufferAttribute(netGeo.attributes.position, i)), sideX };
+        }
+        goals.push(spawnGoal(38, false), spawnGoal(-38, true));
+
+        // --- BOLA ---
+        const ballRadius = 0.3;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        ball.castShadow = true;
+        ball.position.set(0, ballRadius, 0);
+        scene.add(ball);
+
+        // --- CHUTEIRAS ---
+        function createBoot(offsetX) {
+            const group = new THREE.Group();
+            const bBase = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 0.5), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+            for(let i=0; i<4; i++) {
+                const s = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.05), new THREE.MeshStandardMaterial({ color: 0xffcc00 }));
+                s.position.set(i<2?0.06:-0.06, -0.08, i%2==0?0.1:-0.1);
+                bBase.add(s);
+            }
+            group.add(bBase);
+            group.visible = false; // Começa invisível
+            group.position.set(offsetX, -0.8, -1.2);
+            return group;
+        }
+
+        const bootR = createBoot(0.4);
+        const bootL = createBoot(-0.4);
+        camera.add(bootR, bootL);
+        scene.add(camera);
+
+        // --- LÓGICA ---
+        let ballVel = new THREE.Vector3(), ballCurve = 0, kickPower = 0, isCharging = false, kickAnim = 0, mouseDeltaX = 0;
+        let activeFoot = 'right'; 
+        let currentKickingFoot = 'right';
+
+        const controls = new PointerLockControls(camera, document.body);
+        document.getElementById('startButton').addEventListener('click', () => controls.lock());
+        controls.addEventListener('lock', () => document.getElementById('overlay').style.display = 'none');
+
+        let keys = {};
+        window.onkeydown = (e) => {
+            keys[e.code] = true;
+            if(e.code === 'KeyA') activeFoot = 'left';
+            if(e.code === 'KeyD') activeFoot = 'right';
+        };
+        window.onkeyup = (e) => keys[e.code] = false;
+
+        document.addEventListener('mousemove', (e) => { 
+            if(controls.isLocked) {
+                mouseDeltaX = e.movementX;
+                if(Math.abs(mouseDeltaX) > 30) activeFoot = mouseDeltaX > 0 ? 'right' : 'left';
+            }
+        });
+
+        document.addEventListener('mousedown', () => { 
+            if(controls.isLocked) { 
+                isCharging = true; kickPower = 0; 
+                currentKickingFoot = activeFoot;
+                document.getElementById('power-container').style.display = 'block'; 
+            }
+        });
+
+        document.addEventListener('mouseup', () => {
+            if(controls.isLocked && isCharging) {
+                isCharging = false; 
+                document.getElementById('power-container').style.display = 'none';
+                kickAnim = 1.0; // Inicia animação
+                
+                // IMPACTO
+                if(camera.position.distanceTo(ball.position) < 2.5) {
+                    setTimeout(() => {
+                        const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                        const f = 0.4 + (kickPower * 1.5); 
+                        ballVel.copy(dir).multiplyScalar(f);
+                        ballCurve = THREE.MathUtils.clamp(mouseDeltaX * 0.003, -0.03, 0.03) * f;
+                    }, 100);
+                }
+            }
+        });
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            if(controls.isLocked) {
+                if(isCharging) {
+                    kickPower = Math.min(kickPower + delta * 1.2, 1.5);
+                    document.getElementById('power-bar').style.width = (kickPower/1.5)*100 + '%';
+                }
+
+                // LÓGICA DE VISIBILIDADE DO CHUTE
+                [bootR, bootL].forEach((b, i) => {
+                    const side = (i === 0) ? 'right' : 'left';
+                    if(kickAnim > 0 && currentKickingFoot === side) {
+                        b.visible = true;
+                        // Movimento de chute (sobe e gira)
+                        b.position.y = -1.2 + (Math.sin(kickAnim * Math.PI) * 0.8);
+                        b.rotation.x = -kickAnim * 2.5;
+                        b.position.z = -1.2 - (kickAnim * 0.5);
+                    } else {
+                        b.visible = false;
+                        b.rotation.x = 0;
+                    }
+                });
+                
+                if(kickAnim > 0) {
+                    kickAnim -= delta * 4; // Velocidade da animação
+                    if(kickAnim < 0) kickAnim = 0;
+                }
+
+                // Movimento do Jogador
+                const speed = 9 * delta;
+                if(keys['KeyW']) controls.moveForward(speed);
+                if(keys['KeyS']) controls.moveForward(-speed);
+                if(keys['KeyA']) controls.moveRight(-speed);
+                if(keys['KeyD']) controls.moveRight(speed);
+
+                // Drible
+                if(camera.position.distanceTo(ball.position) < 1.8) {
+                    const vd = new THREE.Vector3(); camera.getWorldDirection(vd); vd.y = 0;
+                    ball.position.lerp(camera.position.clone().add(vd.normalize().multiplyScalar(1.2)), 0.2);
+                    ball.position.y = ballRadius; ballVel.multiplyScalar(0.75);
+                }
+
+                // Física da Bola
+                ballVel.y -= 0.025;
+                if (ballVel.length() > 0.1) {
+                    const sideVec = new THREE.Vector3(-ballVel.z, 0, ballVel.x).normalize();
+                    ballVel.addScaledVector(sideVec, ballCurve);
+                    ballCurve *= 0.98; 
+                }
+                ball.position.add(ballVel);
+                ballVel.multiplyScalar(0.975);
+
+                // Colisões e Gols
+                if (Math.abs(ball.position.x) > arenaW/2 - ballRadius) { ball.position.x = Math.sign(ball.position.x) * (arenaW/2 - ballRadius); ballVel.x *= -0.4; }
+                if (Math.abs(ball.position.z) > arenaH/2 - ballRadius) { ball.position.z = Math.sign(ball.position.z) * (arenaH/2 - ballRadius); ballVel.z *= -0.4; }
+                if (ball.position.y < ballRadius) { ball.position.y = ballRadius; ballVel.y *= -0.25; }
+
+                goals.forEach(g => {
+                    const inGoal = (g.sideX > 0 ? ball.position.x > g.sideX : ball.position.x < g.sideX) && Math.abs(ball.position.z) < gW/2 && ball.position.y < gH;
+                    if(inGoal) {
+                        ballVel.multiplyScalar(0.7);
+                        if(ballVel.length() < 0.02) {
+                            document.getElementById('goal-msg').style.display = 'block';
+                            setTimeout(() => { ball.position.set(0, ballRadius, 0); ballVel.set(0,0,0); document.getElementById('goal-msg').style.display = 'none'; }, 1500);
+                        }
+                    }
+                });
+                ball.rotateX(ballVel.z * 0.3); ball.rotateZ(-ballVel.x * 0.3);
+            }
+            mouseDeltaX *= 0.8;
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
+
