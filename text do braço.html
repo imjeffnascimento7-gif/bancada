@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Design Proporcional - Braço e Esfera</title>
+    <style>
+        body { margin: 0; background: #ffffff; overflow: hidden; font-family: sans-serif; }
+        #tag { 
+            position: absolute; top: 20px; left: 20px; 
+            background: #27ae60; color: #fff; padding: 10px 15px; 
+            border-radius: 5px; font-size: 13px; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="tag">AJUSTE PROPORCIONAL: ESFERA 0.18</div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xfafafa);
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 3.5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Luz de Estúdio
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(2, 5, 3);
+        scene.add(light);
+
+        // Material Unificado (Cor de Pele/Dummy)
+        const unifiedMat = new THREE.MeshStandardMaterial({ 
+            color: 0xdbac7d, 
+            roughness: 0.35,
+            metalness: 0.05
+        });
+
+        const modelGroup = new THREE.Group();
+
+        // --- BRAÇO LISO ---
+        const points = [];
+        points.push(new THREE.Vector2(0.18, 0.8)); 
+        points.push(new THREE.Vector2(0.20, 0.5)); 
+        points.push(new THREE.Vector2(0.15, 0.1)); 
+        points.push(new THREE.Vector2(0.17, -0.3));
+        points.push(new THREE.Vector2(0.11, -0.7)); 
+
+        const armGeo = new THREE.LatheGeometry(points, 64);
+        const arm = new THREE.Mesh(armGeo, unifiedMat);
+        modelGroup.add(arm);
+
+        // --- BOLA "MÃO" REDUZIDA ---
+        // Reduzido de 0.25 para 0.18 para melhor proporção com o pulso
+        const ballGeo = new THREE.SphereGeometry(0.18, 64, 64);
+        const ball = new THREE.Mesh(ballGeo, unifiedMat);
+        
+        // Ajuste fino na posição para a conexão ficar perfeita
+        ball.position.y = -0.82; 
+        modelGroup.add(ball);
+
+        scene.add(modelGroup);
+
+        // --- CONTROLES DE MOUSE ---
+        let isDown = false;
+        let px = 0, py = 0;
+
+        document.addEventListener('mousedown', () => isDown = true);
+        document.addEventListener('mouseup', () => isDown = false);
+        document.addEventListener('mousemove', (e) => {
+            if(isDown) {
+                modelGroup.rotation.y += (e.clientX - px) * 0.01;
+                modelGroup.rotation.x += (e.clientY - py) * 0.01;
+            }
+            px = e.clientX; py = e.clientY;
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(!isDown) modelGroup.rotation.y += 0.005;
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>

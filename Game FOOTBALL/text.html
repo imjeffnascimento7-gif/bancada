@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Soccer FPS - Club Edition</title>
+    <style>
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #000; font-family: 'Orbitron', sans-serif; }
+        canvas { display: block; }
+        
+        /* MENU DE SELEÇÃO */
+        #overlay {
+            position: absolute; inset: 0; 
+            background: radial-gradient(circle, #1a1a1a 0%, #000 100%);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; z-index: 1000; transition: 0.8s ease-in-out;
+        }
+
+        .menu-title { font-size: 3.5em; margin-bottom: 50px; text-shadow: 0 0 20px #27ae60; letter-spacing: 8px; font-weight: 700; }
+
+        .team-container { display: flex; gap: 60px; }
+
+        .team-card {
+            background: rgba(255,255,255,0.03);
+            border: 2px solid rgba(255,255,255,0.1);
+            padding: 30px;
+            width: 250px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            border-radius: 20px;
+            backdrop-filter: blur(5px);
+        }
+
+        /* Madrid Crown FC (Branco/Dourado) */
+        .team-card.madrid:hover { 
+            border-color: #f1c40f; 
+            box-shadow: 0 0 40px rgba(241, 196, 15, 0.4); 
+            transform: translateY(-15px) scale(1.05); 
+        }
+        /* Paris Étoile FC (Azul/Vermelho) */
+        .team-card.paris:hover { 
+            border-color: #e74c3c; 
+            box-shadow: 0 0 40px rgba(52, 152, 219, 0.4); 
+            transform: translateY(-15px) scale(1.05); 
+        }
+
+        .team-logo { 
+            width: 150px; 
+            height: 150px; 
+            margin-bottom: 20px; 
+            object-fit: contain;
+            filter: drop-shadow(0 5px 15px rgba(0,0,0,0.5));
+        }
+
+        .team-name { font-weight: bold; font-size: 1.4em; margin-bottom: 10px; }
+        .team-slogan { font-size: 0.9em; opacity: 0.7; letter-spacing: 2px; }
+
+        /* HUD JOGO */
+        #hud { 
+            position: absolute; top: 30px; left: 30px; color: white; 
+            display: none; font-size: 1.2em; background: rgba(0,0,0,0.5);
+            padding: 10px 20px; border-radius: 10px; border-left: 5px solid #27ae60;
+        }
+        #power-container {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            width: 250px; height: 15px; background: rgba(255,255,255,0.1); 
+            border: 2px solid #fff; display: none; border-radius: 20px; overflow: hidden;
+        }
+        #power-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #f1c40f, #e67e22); }
+        
+        #goal-msg { 
+            position: absolute; top: 20%; width: 100%; text-align: center; 
+            color: #f1c40f; font-size: 6em; font-weight: bold; display: none; 
+            text-shadow: 0 0 30px #000; pointer-events: none;
+            animation: bounce 0.5s infinite alternate;
+        }
+
+        @keyframes bounce { from { transform: scale(1); } to { transform: scale(1.1); } }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div id="overlay">
+        <h1 class="menu-title">SOCIETY ARENA</h1>
+        
+        <div class="team-container">
+            <div class="team-card madrid" onclick="selectTeam('madrid')">
+                <img src="Logo com coroa e bola de futebol.png" class="team-logo" alt="Madrid Logo">
+                <div class="team-name">MADRID CROWN FC</div>
+                <div class="team-slogan" style="color: #f1c40f;">HALA CROWN!</div>
+            </div>
+
+            <div class="team-card paris" onclick="selectTeam('paris')">
+                <img src="Emblema inspirado no PSG com Torre Eiffel.png" class="team-logo" alt="Paris Logo">
+                <div class="team-name">PARIS ÉTOILE FC</div>
+                <div class="team-slogan" style="color: #3498db;">ICI C'EST ÉTOILE!</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="hud">CLUB: <span id="current-team-display">-</span></div>
+    <div id="goal-msg">GOOOOOL!</div>
+    <div id="power-container"><div id="power-bar"></div></div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        // --- SETUP CENA ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+        sun.position.set(30, 50, 20);
+        sun.castShadow = true;
+        scene.add(sun);
+
+        // --- ESTÁDIO ---
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(100, 70), 
+            new THREE.MeshStandardMaterial({ color: 0x2d5a27 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // --- BOLA ---
+        const ball = new THREE.Mesh(
+            new THREE.SphereGeometry(0.3, 32, 32), 
+            new THREE.MeshStandardMaterial({ color: 0xffffff })
+        );
+        ball.castShadow = true;
+        ball.position.set(0, 0.3, 0);
+        scene.add(ball);
+
+        // --- CHUTEIRAS ---
+        const bootMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+        function createBoot(offsetX) {
+            const group = new THREE.Group();
+            const bBase = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.6), bootMat);
+            group.add(bBase);
+            group.visible = false;
+            group.position.set(offsetX, -0.8, -1.2);
+            return group;
+        }
+        const bootR = createBoot(0.4);
+        const bootL = createBoot(-0.4);
+        camera.add(bootR, bootL);
+        scene.add(camera);
+
+        // --- LÓGICA DE SELEÇÃO ---
+        window.selectTeam = (team) => {
+            const display = document.getElementById('current-team-display');
+            if(team === 'madrid') {
+                display.innerText = "MADRID CROWN FC";
+                display.style.color = "#f1c40f";
+                bootMat.color.setHex(0xffffff); // Chuteira branca Real
+            } else {
+                display.innerText = "PARIS ÉTOILE FC";
+                display.style.color = "#3498db";
+                bootMat.color.setHex(0x001a4d); // Chuteira azul PSG
+            }
+            
+            document.getElementById('overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('overlay').style.display = 'none';
+                document.getElementById('hud').style.display = 'block';
+                controls.lock();
+            }, 800);
+        };
+
+        // --- CONTROLES ---
+        const controls = new PointerLockControls(camera, document.body);
+        let ballVel = new THREE.Vector3(), ballCurve = 0, kickPower = 0, isCharging = false, kickAnim = 0;
+        let keys = {}, mouseDeltaX = 0;
+
+        document.addEventListener('keydown', (e) => keys[e.code] = true);
+        document.addEventListener('keyup', (e) => keys[e.code] = false);
+        document.addEventListener('mousemove', (e) => { if(controls.isLocked) mouseDeltaX = e.movementX; });
+        
+        document.addEventListener('mousedown', () => { 
+            if(controls.isLocked) { 
+                isCharging = true; kickPower = 0; 
+                document.getElementById('power-container').style.display = 'block'; 
+            }
+        });
+
+        document.addEventListener('mouseup', () => {
+            if(controls.isLocked && isCharging) {
+                isCharging = false;
+                document.getElementById('power-container').style.display = 'none';
+                kickAnim = 1.0;
+                if(camera.position.distanceTo(ball.position) < 2.5) {
+                    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                    ballVel.copy(dir).multiplyScalar(0.5 + kickPower);
+                    ballCurve = THREE.MathUtils.clamp(mouseDeltaX * 0.003, -0.04, 0.04);
+                }
+            }
+        });
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            if(controls.isLocked) {
+                if(isCharging) {
+                    kickPower = Math.min(kickPower + delta * 1.5, 2.0);
+                    document.getElementById('power-bar').style.width = (kickPower/2)*100 + '%';
+                }
+
+                // Movimento do Jogador
+                const moveSpeed = 12 * delta;
+                if(keys['KeyW']) controls.moveForward(moveSpeed);
+                if(keys['KeyS']) controls.moveForward(-moveSpeed);
+                if(keys['KeyA']) controls.moveRight(-moveSpeed);
+                if(keys['KeyD']) controls.moveRight(moveSpeed);
+
+                // Animação Chuteira
+                [bootR, bootL].forEach(b => {
+                    if(kickAnim > 0) {
+                        b.visible = true;
+                        b.position.y = -0.8 + Math.sin(kickAnim * Math.PI) * 0.6;
+                        b.rotation.x = -kickAnim * 2.5;
+                    } else b.visible = false;
+                });
+                if(kickAnim > 0) kickAnim -= delta * 5;
+
+                // Física e Drible
+                if(camera.position.distanceTo(ball.position) < 1.8) {
+                    const vd = new THREE.Vector3(); camera.getWorldDirection(vd); vd.y = 0;
+                    ball.position.lerp(camera.position.clone().add(vd.normalize().multiplyScalar(1.2)), 0.15);
+                    ballVel.multiplyScalar(0.7);
+                }
+
+                ballVel.y -= 0.02; // Gravidade
+                const sideVec = new THREE.Vector3(-ballVel.z, 0, ballVel.x).normalize();
+                ballVel.addScaledVector(sideVec, ballCurve * ballVel.length());
+                
+                ball.position.add(ballVel);
+                ballVel.multiplyScalar(0.985); 
+                if(ball.position.y < 0.3) { ball.position.y = 0.3; ballVel.y *= -0.3; }
+                
+                ball.rotateX(ballVel.z * 0.2); ball.rotateZ(-ballVel.x * 0.2);
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>

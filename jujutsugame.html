@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JJK: CURSED DOMINION ☠</title>
+    <style>
+        :root {
+            --dark-void: #020202;
+            --blood-deep: #880000;
+            --curse-blue: #00e5ff;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Cinzel', serif; }
+        body { background-color: var(--dark-void); color: #fff; overflow: hidden; height: 100vh; transition: 0.1s; }
+
+        /* Efeitos Visuais */
+        .shake-active { animation: screenShake 0.15s ease-in-out; }
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0,0); }
+            25% { transform: translate(4px, 4px); }
+            50% { transform: translate(-4px, -4px); }
+            75% { transform: translate(4px, -4px); }
+        }
+        .flash-active { animation: flashEffect 0.1s steps(2) 3; }
+        @keyframes flashEffect { 0% { filter: invert(1) contrast(2); } 100% { filter: invert(0); } }
+
+        /* Telas */
+        .screen { display: none; height: 100vh; width: 100%; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        .active { display: flex !important; }
+
+        #bg-wallpaper {
+            position: fixed; top: 0; left: 0; width: 110%; height: 110%;
+            background: url('jujutsu-kaisen-2-escritorio-do-estudio-MAPPA-a-ser-destruido-.jpg') center/cover no-repeat;
+            filter: brightness(0.3); z-index: -2;
+        }
+
+        /* Seleção de Personagem */
+        .char-grid { display: flex; gap: 20px; }
+        .char-card { 
+            width: 180px; height: 280px; background: #000; border: 2px solid #333; 
+            cursor: pointer; overflow: hidden; position: relative; transition: 0.3s;
+            clip-path: polygon(0 10%, 10% 0, 100% 0, 100% 90%, 90% 100%, 0 100%);
+        }
+        .char-card:hover { border-color: var(--curse-blue); transform: translateY(-10px); }
+        .char-card img { width: 100%; height: 100%; object-fit: cover; opacity: 0.6; }
+        .char-card:hover img { opacity: 1; }
+        .char-name { position: absolute; bottom: 0; width: 100%; text-align: center; background: rgba(0,0,0,0.8); padding: 5px; }
+
+        /* HUD */
+        .battle-hud { position: absolute; top: 20px; width: 90%; display: flex; justify-content: space-between; }
+        .portrait { width: 120px; height: 120px; border: 3px solid #400; overflow: hidden; }
+        .portrait img { width: 100%; height: 100%; object-fit: cover; }
+        .bar-container { width: 250px; margin-top: 10px; }
+        .bar-bg { background: #111; height: 15px; border: 1px solid #333; position: relative; }
+        .hp-fill { background: linear-gradient(90deg, #800, #f00); width: 100%; height: 100%; transition: 0.3s; }
+        .en-fill { background: var(--curse-blue); width: 100%; height: 100%; transition: 0.3s; box-shadow: 0 0 10px var(--curse-blue); }
+
+        /* Barra de Timing */
+        #timing-ui { display: none; width: 300px; height: 20px; background: #111; border: 2px solid #444; position: relative; margin-bottom: 20px; }
+        #hit-zone { position: absolute; right: 15%; width: 10%; height: 100%; background: red; box-shadow: 0 0 15px red; }
+        #cursor { position: absolute; left: 0; width: 4px; height: 140%; top: -20%; background: #fff; box-shadow: 0 0 8px #fff; }
+
+        /* Botões */
+        .controls { position: absolute; bottom: 40px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+        .btn-row { display: flex; gap: 10px; }
+        .btn-action { 
+            background: rgba(0,0,0,0.9); color: #fff; border: 1px solid #555; padding: 12px 24px; 
+            cursor: pointer; font-weight: bold; clip-path: polygon(10% 0, 100% 0, 90% 100%, 0 100%);
+        }
+        .btn-action:hover:not(:disabled) { background: #fff; color: #000; }
+        .btn-action:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        .ready-kokusen { 
+            border-color: gold !important; color: gold !important; 
+            box-shadow: 0 0 20px gold !important; animation: pulse 0.6s infinite; 
+        }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+        .submenu { display: none; gap: 10px; background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid var(--curse-blue); }
+        .cd-tag { font-size: 0.7rem; color: #aaa; margin-left: 5px; }
+
+        /* Black Flash Effect */
+        #sliding-msg {
+            position: absolute; left: -150%; top: 40%; width: 100%; background: #000;
+            color: #fff; font-size: 5rem; text-align: center; font-style: italic;
+            border-block: 4px solid red; z-index: 100; transition: 0.5s;
+        }
+        .black-ray { position: absolute; background: #fff; box-shadow: 0 0 10px red; z-index: 50; pointer-events: none; height: 4px; }
+    </style>
+</head>
+<body onmousemove="parallax(event)">
+
+    <div id="bg-wallpaper"></div>
+    <div id="sliding-msg">BLACK FLASH</div>
+    <audio id="audioKokusen" src="black-flash_6R2wg1T.mp3"></audio>
+
+    <div id="screen-menu" class="screen active">
+        <h1 style="font-size: 5rem; color: red;">DEATH RULE</h1>
+        <button class="btn-action" onclick="nav('screen-select')">JOGAR</button>
+    </div>
+
+    <div id="screen-select" class="screen">
+        <h2 id="select-title">QUEM VOCÊ É?</h2>
+        <div class="char-grid">
+            <div class="char-card" onclick="handleSelect('ITADORI', 'images.jfif')"><img src="images.jfif"><div class="char-name">ITADORI</div></div>
+            <div class="char-card" onclick="handleSelect('MEGUMI', 'images (1).jfif')"><img src="images (1).jfif"><div class="char-name">MEGUMI</div></div>
+            <div class="char-card" onclick="handleSelect('NOBARA', 'E1RnnFNWYAE80aX.jpg')"><img src="E1RnnFNWYAE80aX.jpg"><div class="char-name">NOBARA</div></div>
+        </div>
+    </div>
+
+    <div id="screen-battle" class="screen">
+        <div class="battle-hud">
+            <div>
+                <div class="portrait" id="p1-p"><img id="p1-img"></div>
+                <div class="bar-container">
+                    <div class="bar-bg"><div id="p1-hp" class="hp-fill"></div></div>
+                    <div class="bar-bg" style="height:8px; margin-top:5px;"><div id="p1-en" class="en-fill"></div></div>
+                </div>
+            </div>
+            <div style="text-align: right;">
+                <div class="portrait" id="p2-p" style="margin-left:auto;"><img id="p2-img"></div>
+                <div class="bar-container">
+                    <div class="bar-bg"><div id="p2-hp" class="hp-fill"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="timing-ui">
+            <div id="hit-zone"></div>
+            <div id="cursor"></div>
+        </div>
+
+        <div class="controls">
+            <div class="btn-row">
+                <button id="btn-ataque" class="btn-action" onclick="logicaBotaoAtaque()">ATAQUE</button>
+                <button class="btn-action" onclick="usarEnergia()">ENERGIA</button>
+                <button class="btn-action" onclick="toggleMenu()">HABILIDADES</button>
+            </div>
+            <div id="habilidades-menu" class="submenu">
+                <button id="btn-rev" class="btn-action" onclick="usarReversao()">REVERSÃO <span id="cd-rev" class="cd-tag"></span></button>
+                <button id="btn-kok" class="btn-action" onclick="ativarConfirmacaoKokusen()" style="color:gold; display:none;">KOKUSEN <span id="cd-kok" class="cd-tag"></span></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = {
+            p1: { hp: 1000, en: 150, name: '' },
+            p2: { hp: 1000 },
+            lock: false,
+            esperandoConfirmacao: false,
+            timingAtivo: false,
+            cdKokusen: 0,
+            cdReversao: 0,
+            cursorPos: 0,
+            cursorDir: 1,
+            combo: 0
+        };
+
+        function nav(id) { document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+
+        function handleSelect(n, i) {
+            if (!state.p1.name) {
+                state.p1.name = n; document.getElementById('p1-img').src = i;
+                document.getElementById('select-title').innerText = "CONTRA QUEM?";
+                // Só libera o Kokusen se for o Itadori
+                if(n === 'ITADORI') document.getElementById('btn-kok').style.display = 'block';
+            } else {
+                document.getElementById('p2-img').src = i; nav('screen-battle');
+            }
+        }
+
+        function toggleMenu() { 
+            const m = document.getElementById('habilidades-menu');
+            m.style.display = (m.style.display === 'flex') ? 'none' : 'flex';
+        }
+
+        // LÓGICA DO BOTÃO PRINCIPAL
+        function logicaBotaoAtaque() {
+            if (state.lock && !state.timingAtivo) return;
+
+            // 1. Se o timing está na tela, o clique serve para tentar acertar
+            if (state.timingAtivo) {
+                verificarHit();
+                return;
+            }
+
+            // 2. Se o botão está dourado, começa o Kokusen
+            if (state.esperandoConfirmacao) {
+                começarDesafioKokusen();
+                return;
+            }
+
+            // 3. Caso contrário, ataque normal
+            ataqueSimples();
+        }
+
+        function ataqueSimples() {
+            state.p2.hp -= 50;
+            state.p1.en = Math.min(150, state.p1.en + 10);
+            concluirTurno();
+        }
+
+        function ativarConfirmacaoKokusen() {
+            if (state.cdKokusen > 0 || state.p1.en < 50) return;
+            state.esperandoConfirmacao = true;
+            toggleMenu();
+            document.getElementById('btn-ataque').classList.add('ready-kokusen');
+        }
+
+        function começarDesafioKokusen() {
+            state.esperandoConfirmacao = false;
+            state.timingAtivo = true;
+            state.lock = true;
+            state.p1.en -= 50;
+            state.combo = 0;
+            document.getElementById('btn-ataque').classList.remove('ready-kokusen');
+            document.getElementById('timing-ui').style.display = 'block';
+            rodarCursor();
+        }
+
+        function rodarCursor() {
+            if (!state.timingAtivo) return;
+            state.cursorPos += (2 + state.combo) * state.cursorDir;
+            if (state.cursorPos >= 100 || state.cursorPos <= 0) state.cursorDir *= -1;
+            document.getElementById('cursor').style.left = state.cursorPos + "%";
+            requestAnimationFrame(rodarCursor);
+        }
+
+        function verificarHit() {
+            // Se o cursor estiver na área vermelha (aprox 75% a 90%)
+            if (state.cursorPos >= 75 && state.cursorPos <= 90) {
+                state.combo++;
+                impactoKokusen();
+                if (state.combo >= 3) finalizarKokusen();
+            } else {
+                finalizarKokusen();
+            }
+        }
+
+        function impactoKokusen() {
+            const audio = document.getElementById('audioKokusen');
+            audio.currentTime = 0; audio.play();
+            
+            document.body.classList.add('flash-active', 'shake-active');
+            state.p2.hp -= 180;
+            updateUI();
+
+            const msg = document.getElementById('sliding-msg');
+            msg.style.left = "0%";
+            
+            // Raios pretos
+            const rect = document.getElementById('p2-p').getBoundingClientRect();
+            for(let i=0; i<10; i++){
+                let r = document.createElement('div');
+                r.className = 'black-ray';
+                r.style.width = "150px";
+                r.style.left = rect.left + "px"; r.style.top = rect.top + (Math.random()*100) + "px";
+                r.style.transform = `rotate(${Math.random()*360}deg)`;
+                document.body.appendChild(r);
+                setTimeout(() => r.remove(), 400);
+            }
+
+            setTimeout(() => {
+                document.body.classList.remove('flash-active', 'shake-active');
+                msg.style.left = "-150%";
+            }, 500);
+        }
+
+        function finalizarKokusen() {
+            state.timingAtivo = false;
+            document.getElementById('timing-ui').style.display = 'none';
+            iniciarCooldown('kokusen', 10);
+            setTimeout(concluirTurno, 500);
+        }
+
+        // AUXILIARES
+        function concluirTurno() {
+            state.lock = true;
+            updateUI();
+            setTimeout(() => {
+                if(state.p2.hp > 0) state.p1.hp -= 40;
+                updateUI();
+                state.lock = false;
+            }, 600);
+        }
+
+        function usarEnergia() {
+            if(state.lock) return;
+            state.p1.en = Math.min(150, state.p1.en + 40);
+            updateUI();
+        }
+
+        function usarReversao() {
+            if(state.cdReversao > 0 || state.p1.en < 40 || state.lock) return;
+            state.p1.hp = Math.min(1000, state.p1.hp + 200);
+            state.p1.en -= 40;
+            iniciarCooldown('reversao', 15);
+            toggleMenu();
+            concluirTurno();
+        }
+
+        function iniciarCooldown(tipo, tempo) {
+            if(tipo === 'kokusen') {
+                state.cdKokusen = tempo;
+                let clock = setInterval(() => {
+                    state.cdKokusen--;
+                    document.getElementById('cd-kok').innerText = state.cdKokusen + "s";
+                    document.getElementById('btn-kok').disabled = true;
+                    if(state.cdKokusen <= 0) { clearInterval(clock); document.getElementById('btn-kok').disabled = false; document.getElementById('cd-kok').innerText = ""; }
+                }, 1000);
+            } else {
+                state.cdReversao = tempo;
+                let clock = setInterval(() => {
+                    state.cdReversao--;
+                    document.getElementById('cd-rev').innerText = state.cdReversao + "s";
+                    document.getElementById('btn-rev').disabled = true;
+                    if(state.cdReversao <= 0) { clearInterval(clock); document.getElementById('btn-rev').disabled = false; document.getElementById('cd-rev').innerText = ""; }
+                }, 1000);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('p1-hp').style.width = (state.p1.hp/10) + "%";
+            document.getElementById('p2-hp').style.width = (state.p2.hp/10) + "%";
+            document.getElementById('p1-en').style.width = (state.p1.en/1.5) + "%";
+        }
+
+        function parallax(e) {
+            let x = (window.innerWidth/2 - e.pageX)/50;
+            let y = (window.innerHeight/2 - e.pageY)/50;
+            document.getElementById('bg-wallpaper').style.transform = `scale(1.1) translate(${x}px, ${y}px)`;
+        }
+    </script>
+</body>
+</html>
