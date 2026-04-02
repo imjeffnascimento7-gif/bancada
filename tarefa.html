@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskMaster Ultra Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background: #0f172a; color: white; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        .glass-card { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .task-item { transition: all 0.3s ease; }
+        .line-through-anim { text-decoration: line-through; opacity: 0.4; color: #94a3b8; }
+        
+        /* Modal de Confirmação Personalizado */
+        #confirmModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: #1e293b;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 2rem;
+            border-radius: 1.5rem;
+            text-align: center;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="p-6">
+
+    <div id="confirmModal">
+        <div class="modal-content animate-bounce-in">
+            <div class="text-red-500 text-5xl mb-4"><i class="fas fa-exclamation-triangle"></i></div>
+            <h3 class="text-xl font-bold mb-2">Excluir Pedido?</h3>
+            <p class="text-slate-400 mb-6">Você tem certeza que deseja remover esta tarefa permanentemente?</p>
+            <div class="flex gap-4 justify-center">
+                <button onclick="fecharModal()" class="px-6 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold transition">Cancelar</button>
+                <button id="confirmBtn" class="px-6 py-2 rounded-xl bg-red-600 hover:bg-red-500 font-bold transition">Sim, Excluir</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto">
+        <div class="flex justify-between items-end mb-8">
+            <div>
+                <h1 class="text-5xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">TASKMASTER</h1>
+                <p class="text-slate-400 font-medium">Gestão Pro - V.2.0</p>
+            </div>
+            <span id="stats" class="text-xs font-bold uppercase tracking-widest text-slate-500">0 TAREFAS ATIVAS</span>
+        </div>
+
+        <div class="glass-card p-2 rounded-2xl flex shadow-2xl mb-10 border-blue-500/20">
+            <input type="text" id="taskInput" placeholder="Digite uma nova tarefa..." class="bg-transparent border-none flex-1 p-4 text-lg outline-none text-white">
+            <button onclick="criarTarefa()" class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-xl font-bold transition-all">ADICIONAR</button>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-8">
+            <div class="glass-card rounded-3xl p-6">
+                <h2 class="text-xl font-bold mb-6 flex items-center"><div class="w-2 h-8 bg-blue-500 rounded-full mr-4"></div> Pendentes</h2>
+                <div id="listaPendentes" class="space-y-3"></div>
+            </div>
+
+            <div class="glass-card rounded-3xl p-6 bg-slate-900/40">
+                <h2 class="text-xl font-bold text-slate-300 mb-6 flex items-center"><div class="w-2 h-8 bg-emerald-500 rounded-full mr-4"></div> Concluídas</h2>
+                <div id="listaConcluidas" class="space-y-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tarefas = JSON.parse(localStorage.getItem('tarefas_final')) || [];
+        let indexParaExcluir = null;
+
+        function renderizar() {
+            const pDiv = document.getElementById('listaPendentes');
+            const cDiv = document.getElementById('listaConcluidas');
+            pDiv.innerHTML = cDiv.innerHTML = "";
+            let ativas = 0;
+
+            tarefas.forEach((t, index) => {
+                const item = document.createElement('div');
+                item.className = "task-item glass-card p-4 rounded-xl flex justify-between items-center group";
+                
+                if(t.status === 'pendente') {
+                    ativas++;
+                    item.innerHTML = `
+                        <span class="font-medium text-slate-200">${t.titulo}</span>
+                        <div class="flex gap-4">
+                            <button onclick="confirmar(${index})" class="text-slate-500 hover:text-emerald-400 transition-all scale-110"><i class="fas fa-check-circle text-2xl"></i></button>
+                            <button onclick="abrirModal(${index})" class="text-slate-500 hover:text-red-500 transition-all scale-110"><i class="fas fa-times-circle text-2xl"></i></button>
+                        </div>`;
+                    pDiv.appendChild(item);
+                } else {
+                    item.innerHTML = `
+                        <span class="line-through-anim">${t.titulo}</span>
+                        <div class="flex gap-4 items-center">
+                            <i class="fas fa-check-double text-emerald-400 text-xl filter drop-shadow-[0_0_5px_rgba(16,185,129,0.5)]"></i>
+                            <button onclick="abrirModal(${index})" class="text-slate-600 hover:text-red-400"><i class="fas fa-trash-alt"></i></button>
+                        </div>`;
+                    cDiv.appendChild(item);
+                }
+            });
+            document.getElementById('stats').innerText = `${ativas} TAREFAS ATIVAS`;
+            localStorage.setItem('tarefas_final', JSON.stringify(tarefas));
+        }
+
+        function criarTarefa() {
+            const input = document.getElementById('taskInput');
+            if(!input.value.trim()) return;
+            tarefas.push({ titulo: input.value, status: 'pendente' });
+            input.value = "";
+            renderizar();
+        }
+
+        function confirmar(index) {
+            tarefas[index].status = 'concluida';
+            renderizar();
+        }
+
+        // Lógica do Modal Avançado
+        function abrirModal(index) {
+            indexParaExcluir = index;
+            document.getElementById('confirmModal').style.display = 'flex';
+        }
+
+        function fecharModal() {
+            document.getElementById('confirmModal').style.display = 'none';
+        }
+
+        document.getElementById('confirmBtn').onclick = function() {
+            if(indexParaExcluir !== null) {
+                tarefas.splice(indexParaExcluir, 1);
+                renderizar();
+                fecharModal();
+            }
+        };
+
+        renderizar();
+    </script>
+</body>
+</html>
